@@ -16,6 +16,7 @@ interface GameTableProps {
   onKeepDrawnCard: () => void;
   onKeepRevealedCard: () => void;
   onPeekCard: (position: number) => void;
+  onFlipCard?: (position: number) => void;
   onEndTurn: () => void;
   onTurnStart?: () => void;
 }
@@ -27,6 +28,7 @@ export default function GameTable({
   onKeepDrawnCard,
   onKeepRevealedCard,
   onPeekCard,
+  onFlipCard,
   onEndTurn,
   onTurnStart
 }: GameTableProps) {

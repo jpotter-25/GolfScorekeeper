@@ -221,6 +221,7 @@ export default function MultiplayerGame() {
   const handleKeepDrawnCard = () => sendGameAction('keep_drawn_card');
   const handleKeepRevealedCard = () => sendGameAction('keep_revealed_card');
   const handlePeekCard = (index: number) => sendGameAction('peek_card', { index });
+  const handleFlipCard = (index: number) => sendGameAction('flip_card', { index });
   const handleEndTurn = () => sendGameAction('end_turn');
   
   const handleLeaveRoom = async () => {
@@ -394,6 +395,7 @@ export default function MultiplayerGame() {
             onKeepDrawnCard={handleKeepDrawnCard}
             onKeepRevealedCard={handleKeepRevealedCard}
             onPeekCard={handlePeekCard}
+            onFlipCard={handleFlipCard}
             onEndTurn={handleEndTurn}
             onTurnStart={() => {}}
           />

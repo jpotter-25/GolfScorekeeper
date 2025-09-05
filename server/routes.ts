@@ -792,6 +792,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
           break;
           
+        case 'flip_card':
+          // Flip a face-down card in the player's grid
+          if (!isPlayerTurn) {
+            return res.status(400).json({ success: false, message: "Not your turn" });
+          }
+          
+          const flipIndex = actionData?.index;
+          if (flipIndex === undefined || flipIndex === null) {
+            return res.status(400).json({ success: false, message: "Card index required for flip" });
+          }
+          
+          const playerSlotForFlip = gameState.tableSlots.find((s: any) => s.playerId === userId);
+          if (playerSlotForFlip && playerSlotForFlip.cards && playerSlotForFlip.cards[flipIndex]) {
+            const card = playerSlotForFlip.cards[flipIndex];
+            if (!card.faceUp) {
+              card.faceUp = true;
+              card.isRevealed = true;
+              updated = true;
+              console.log(`[GAME_ACTION] ${action} at index ${flipIndex} by ${userId} - card is now face up`);
+            }
+          }
+          break;
+          
         case 'end_turn':
           if (!isPlayerTurn) {
             return res.status(400).json({ success: false, message: "Not your turn" });
