@@ -653,6 +653,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Process the action based on type - ALL actions must update state and broadcast
       let updated = false;
+      let roomStatus = room.status;
       const version = room.version ? BigInt(room.version) : BigInt(1);
       
       // Verify it's the player's turn (except for peek phase where all players peek)
@@ -811,6 +812,66 @@ export async function registerRoutes(app: Express): Promise<Server> {
               card.isRevealed = true;
               updated = true;
               console.log(`[GAME_ACTION] ${action} at index ${flipIndex} by ${userId} - card is now face up`);
+              
+              // Check if all cards are face up (round end)
+              const allFaceUp = playerSlotForFlip.cards.every((c: any) => c.faceUp);
+              if (allFaceUp) {
+                console.log(`[ROUND_END] All cards face up for player ${userId} - triggering round end`);
+                gameState.roundEndTriggered = true;
+                gameState.roundEndPlayer = userId;
+                
+                // Calculate scores for all players
+                for (const slot of gameState.tableSlots) {
+                  if (!slot.isEmpty && slot.cards) {
+                    let score = 0;
+                    
+                    // Calculate score for this player
+                    for (let col = 0; col < 3; col++) {
+                      const colCards = [
+                        slot.cards[col],
+                        slot.cards[col + 3],
+                        slot.cards[col + 6]
+                      ];
+                      
+                      // Check if all three cards in column match
+                      if (colCards[0].value === colCards[1].value && 
+                          colCards[1].value === colCards[2].value) {
+                        // Matching column scores 0
+                        continue;
+                      }
+                      
+                      // Add points for non-matching cards
+                      for (const card of colCards) {
+                        score += card.points || 0;
+                      }
+                    }
+                    
+                    // Update player's round score
+                    slot.score = score;
+                    slot.roundScores = slot.roundScores || [];
+                    slot.roundScores.push(score);
+                    slot.totalScore = slot.roundScores.reduce((a: number, b: number) => a + b, 0);
+                    
+                    console.log(`[SCORING] Player ${slot.playerId}: Round score ${score}, Total ${slot.totalScore}`);
+                  }
+                }
+                
+                // Check if game is over or advance to next round
+                const currentRound = gameState.currentRound || 1;
+                const totalRounds = (room.settings as any)?.rounds || 9;
+                
+                if (currentRound >= totalRounds) {
+                  // Game over
+                  gameState.gamePhase = 'gameOver';
+                  roomStatus = 'completed';
+                  console.log(`[GAME_OVER] Room ${code} - Game completed after ${currentRound} rounds`);
+                } else {
+                  // Start next round
+                  gameState.currentRound = currentRound + 1;
+                  gameState.gamePhase = 'roundEnd';
+                  console.log(`[NEXT_ROUND] Room ${code} - Starting round ${gameState.currentRound}`);
+                }
+              }
             }
           }
           break;
@@ -818,6 +879,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         case 'end_turn':
           if (!isPlayerTurn) {
             return res.status(400).json({ success: false, message: "Not your turn" });
+          }
+          
+          // Check if we need to flip remaining cards (if round end was triggered)
+          if (gameState.roundEndTriggered) {
+            const playerSlot = gameState.tableSlots.find((s: any) => s.playerId === userId);
+            if (playerSlot && playerSlot.cards) {
+              // Flip all remaining cards face up
+              playerSlot.cards.forEach((card: any) => {
+                if (!card.faceUp) {
+                  card.faceUp = true;
+                  card.isRevealed = true;
+                }
+              });
+            }
           }
           
           // Move to next player
@@ -830,6 +905,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
           console.log(`[GAME_ACTION] ${action} by ${userId} - now player ${gameState.currentPlayerIndex}'s turn`);
           break;
           
+        case 'next_round':
+          // Deal new cards for the next round
+          if (gameState.gamePhase === 'roundEnd') {
+            // Reset game state for new round
+            const deck = createShuffledDeck();
+            
+            // Deal 9 cards to each player
+            for (const slot of gameState.tableSlots) {
+              if (!slot.isEmpty) {
+                slot.cards = [];
+                for (let j = 0; j < 9; j++) {
+                  slot.cards.push({
+                    ...deck.pop(),
+                    faceUp: false,
+                    isRevealed: false
+                  });
+                }
+              }
+            }
+            
+            // Set up discard pile with one card
+            const firstDiscard = deck.pop();
+            firstDiscard.faceUp = true;
+            gameState.discardPile = [firstDiscard];
+            gameState.deck = deck;
+            
+            // Reset game phase and other state
+            gameState.gamePhase = 'peek';
+            gameState.currentPlayerIndex = 0;
+            gameState.drawnCard = null;
+            gameState.selectedPosition = undefined;
+            gameState.roundEndTriggered = false;
+            gameState.roundEndPlayer = null;
+            
+            updated = true;
+            console.log(`[NEXT_ROUND] Starting round ${gameState.currentRound}`);
+          }
+          break;
+          
         default:
           return res.status(400).json({ success: false, message: "Unknown action: " + action });
       }
@@ -838,11 +952,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (updated) {
         const newVersion = version + BigInt(1);
         
-        // Save the updated game state
-        const updatedRoom = await storage.updateGameRoom(code, {
+        // Update room status if needed
+        let updateData: any = {
           gameState,
           version: newVersion
-        });
+        };
+        
+        if (roomStatus && roomStatus !== room.status) {
+          updateData.status = roomStatus;
+        }
+        
+        // Save the updated game state
+        const updatedRoom = await storage.updateGameRoom(code, updateData);
         
         if (updatedRoom) {
           // Broadcast updated room snapshot to ALL room subscribers
@@ -866,15 +987,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
       } else {
         res.json({ 
           success: true, 
-          message: "No state change",
-          version: version.toString()
+          message: "No state change" 
         });
       }
     } catch (error) {
-      console.error("Error processing game action:", error);
-      res.status(500).json({ success: false, message: "Failed to process action" });
+      console.error(`[GAME_ACTION] Error processing action:`, error);
+      res.status(500).json({ 
+        success: false, 
+        message: "Failed to process action" 
+      });
     }
   });
+  
+  // Helper function to create shuffled deck
+  function createShuffledDeck() {
+    const suits = ['hearts', 'diamonds', 'clubs', 'spades'];
+    const values = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+    const deck: any[] = [];
+    
+    // Create two decks (104 cards)
+    for (let deckNum = 0; deckNum < 2; deckNum++) {
+      for (const suit of suits) {
+        for (const value of values) {
+          const points = value === 'K' ? 0 : 
+                        value === 'A' ? 1 :
+                        ['J', 'Q'].includes(value) ? 10 :
+                        parseInt(value);
+          
+          deck.push({
+            id: `${deckNum}-${suit}-${value}`,
+            suit,
+            value,
+            faceUp: false,
+            points
+          });
+        }
+      }
+    }
+    
+    // Shuffle deck
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    
+    return deck;
+  }
 
   // Leave room endpoint
   app.post('/api/rooms/:code/leave', isAuthenticated, async (req: any, res) => {

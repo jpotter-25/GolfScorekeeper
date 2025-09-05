@@ -3,6 +3,7 @@ import { useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { queryClient, apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
+import { useAuth } from '@/hooks/useAuth';
 import GameHeader from '@/components/Game/GameHeader';
 import GameTable from '@/components/Game/GameTable';
 import { Button } from '@/components/ui/button';
@@ -38,6 +39,7 @@ interface RoomSnapshot {
 export default function MultiplayerGame() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const { user } = useAuth();
   const [showPauseMenu, setShowPauseMenu] = useState(false);
   const [showGameResults, setShowGameResults] = useState(false);
   const [roomSnapshot, setRoomSnapshot] = useState<RoomSnapshot | null>(null);
@@ -325,10 +327,32 @@ export default function MultiplayerGame() {
   if (roomSnapshot.status === 'inGame_active' && roomSnapshot.gameState) {
     const serverState = roomSnapshot.gameState as any;
     
+    // Find the local player's seat index
+    const localPlayerSeat = serverState.tableSlots?.findIndex((slot: any) => 
+      slot.playerId === user?.id
+    ) ?? 0;
+    
+    // Rotate the table slots so local player is always at index 0 (bottom position)
+    const rotateArray = <T,>(arr: T[], rotateBy: number): T[] => {
+      const len = arr.length;
+      if (len === 0) return arr;
+      const actualRotate = ((rotateBy % len) + len) % len;
+      return [...arr.slice(actualRotate), ...arr.slice(0, actualRotate)];
+    };
+    
+    const rotatedSlots = rotateArray(serverState.tableSlots || [], localPlayerSeat);
+    
+    // Adjust currentPlayerIndex to match the rotated view
+    const activePlayers = (serverState.tableSlots || []).filter((s: any) => !s.isEmpty);
+    const currentActivePlayer = activePlayers[serverState.currentPlayerIndex];
+    const rotatedPlayerIndex = rotatedSlots.findIndex((slot: any) => 
+      slot.playerId === currentActivePlayer?.playerId
+    );
+    
     // Transform server game state to match client's expected format
-    // IMPORTANT: Include ALL table slots to show correct number of seats (2, 3, or 4 players)
+    // IMPORTANT: Use rotated slots for display but maintain server's turn order
     const transformedGameState: any = {
-      players: (serverState.tableSlots || [])
+      players: rotatedSlots
         .map((slot: any, index: number) => {
           if (slot.isEmpty) {
             // Show empty seat as a placeholder player
@@ -356,7 +380,7 @@ export default function MultiplayerGame() {
             };
           }
         }),
-      currentPlayerIndex: serverState.currentPlayerIndex || 0,
+      currentPlayerIndex: rotatedPlayerIndex >= 0 ? rotatedPlayerIndex : 0,
       gamePhase: serverState.gamePhase || 'playing',
       drawnCard: serverState.drawnCard || null,
       discardPile: serverState.discardPile || [],
