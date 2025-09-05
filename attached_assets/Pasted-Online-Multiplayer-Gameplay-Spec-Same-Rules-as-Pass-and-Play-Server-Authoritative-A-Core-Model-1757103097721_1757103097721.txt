@@ -1,0 +1,162 @@
+Online Multiplayer – Gameplay Spec (Same Rules as Pass-and-Play, Server-Authoritative)
+A) Core Model (no code names)
+
+Single source of truth: The server owns the full game state and version.
+
+Room lifecycle: inGame_waiting (seats open) → inGame_active (full, playing) → ended.
+
+Seats: Total seats = maxPlayers (2/3/4). Active Rooms list shows only rooms with ≥1 seated and open seats.
+
+Snapshots: After every valid change, server increments version and broadcasts a full snapshot to all room subscribers.
+
+Clients never mutate locally; they send an action and wait for the updated snapshot.
+
+B) Waiting Screen (before game starts)
+
+Show N seat tiles (N = max players).
+
+For each seat:
+
+If a player is seated → show their display name/email avatar in that tile.
+
+If empty → show “Waiting…” placeholder.
+
+Footer shows “X of N players joined” and the Room Code.
+
+Remains in inGame_waiting until the last seat fills.
+
+C) Auto-Start on Full
+
+When all seats are filled:
+
+Server transitions to inGame_active.
+
+Initialize deck, deal 3×3 grids to each player (face-down), set round = 1, turnIndex = 0, phase = “peek”.
+
+Broadcast snapshot.
+
+No manual Start button. Settings are locked from creation onwards.
+
+D) Round Structure (same as pass-and-play)
+
+Each round has phases:
+
+Peek phase (first turn only):
+
+On their first turn of the round, a player may peek 2 of their own cards (mark as revealed) before any draw.
+
+After peek, proceed to normal turn options.
+
+Normal turns (repeat around the table):
+
+Current player may do one of:
+
+Draw from deck (top card face-up to a temporary “drawn” slot).
+
+Take top of discard (face-up to a temporary “drawn” slot).
+
+Then choose one:
+
+Keep drawn card → select a grid position to replace; the replaced card goes to discard, and the kept card takes its place (revealed).
+
+Discard drawn card → put drawn card onto discard, no grid change.
+
+Optional UI affordances:
+
+Flip (reveal) a grid card only when rules allow (e.g., your grid card becomes revealed as part of the replacement/keep flow; no arbitrary free flip during normal play).
+
+End Turn → advances to next player clockwise.
+
+Round end:
+
+When the round-end condition is met (all cards revealed or your game’s specific rule), server computes round scores, adds to totals, increments round, resets phase to peek for next round (or ends game if last round).
+
+Use the exact same scoring you use in pass-and-play (points per card, column/row rules, etc.).
+
+E) Action Contract (server-authoritative)
+
+Client → Server (requests), Server → Clients (snapshots). All actions are rejected if not the current player (except peek during first turn rules). On success, server must mutate → version++ → persist → broadcast snapshot.
+
+Required actions:
+
+draw_deck → move top deck to drawn slot (face-up). Only if no card is currently drawn.
+
+draw_discard → move top discard to drawn slot (face-up). Only if no card is drawn and discard not empty.
+
+select_grid_position (target is one of your 9 slots) → sets intended replace target (server stores selection).
+
+keep_drawn_card → if a target grid slot is selected, replace it with drawn; old card goes to discard; clear drawn; reveal the new card.
+
+discard_drawn_card → move drawn to discard; clear drawn.
+
+peek_card (first personal turn of round only; up to 2 peeks) → mark chosen card(s) revealed for that player.
+
+end_turn → validate no drawn card is pending; advance turnIndex (wrap around).
+
+Validation (server rejects with error + latest snapshot):
+
+Not player’s turn (except allowed peek rules).
+
+Draw while drawn slot occupied.
+
+Keep without a selected grid position.
+
+Take from empty discard.
+
+Illegal peek count or outside peek phase.
+
+End turn while a drawn card is still pending.
+
+F) UI Rules (both host and joiners)
+
+Game Table (active):
+
+Header: Round r / R, Current Player: name, scoreboard/totals.
+
+Players rendered = maxPlayers. Each player panel shows their 3×3 grid with revealed state, round score, total score.
+
+Draw / Discard piles in the center reflect server state.
+
+Buttons enabled only for current player (draw/take/keep/discard/peek/end turn). Others are disabled but visible.
+
+Never “simulate” flips locally. The grid updates only after the snapshot arrives.
+
+G) Join/Leave/Disconnect
+
+Join: assign first open seat atomically; broadcast snapshot. If full on arrival, error with snapshot.
+
+Leave: vacate seat; if table hits 0 players → delete room immediately (also delist).
+
+Disconnect grace: mark disconnected; if not back by grace expiry, vacate. If seat opens while waiting → room relists in Active Rooms.
+
+H) Acceptance Checklist (done = correct)
+
+Waiting seats show names for seated players and “Waiting…” only for empty seats; footer reads “X of N players joined.”
+
+When final seat fills → auto-start snapshot with round=1, phase=peek, turnIndex=0; all clients switch to table view.
+
+A player action (e.g., draw deck, then keep into grid) updates every client within one tick (server mutation → broadcast).
+
+Non-current players cannot draw/keep/discard/end-turn (server rejects; clients see no local change).
+
+Round end computes scores on server; broadcast updates totals; next round begins with peek phase.
+
+Leaving as last player deletes the room; it disappears from Active Rooms immediately.
+
+Quick Fixes to Apply (based on your screenshots/symptoms)
+
+Waiting UI shows names (not all “Waiting…”):
+
+Bind each seat tile to the server snapshot’s seated players. For seat index i: if there’s a player with seat i, render their name/avatar; else render “Waiting…”.
+
+Actions appear to do nothing:
+
+Implement server handlers for each action (above) so they mutate state → version++ → persist → broadcast.
+
+Clients must stop any local “flip/draw” visuals and only re-render from the incoming room_snapshot.
+
+Always the same table for both players:
+
+Ensure navigation after create/join passes the room code and Game View subscribes to room:<code>.
+
+Remove any solo/local initialization when a room code is present.
