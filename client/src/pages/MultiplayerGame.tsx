@@ -277,21 +277,24 @@ export default function MultiplayerGame() {
 
               <div className="grid grid-cols-2 gap-4 mb-8 max-w-md mx-auto">
                 {Array.from({ length: roomSnapshot.maxPlayers }).map((_, index) => {
-                  const player = roomSnapshot.players?.find(p => p.seatIndex === index);
+                  // Get player info from tableSlots in gameState
+                  const slot = roomSnapshot.gameState?.tableSlots?.[index];
+                  const hasPlayer = slot && !slot.isEmpty && slot.playerName;
+                  
                   return (
                     <Card 
                       key={index} 
-                      className={`p-4 ${player ? 'bg-green-900/50' : 'bg-gray-800/50'} border-white/20`}
+                      className={`p-4 ${hasPlayer ? 'bg-green-900/50' : 'bg-gray-800/50'} border-white/20`}
                     >
                       <div className="flex items-center gap-3">
                         <div className={`w-12 h-12 rounded-full flex items-center justify-center ${
-                          player ? 'bg-green-600' : 'bg-gray-600'
+                          hasPlayer ? 'bg-green-600' : 'bg-gray-600'
                         }`}>
                           <Users className="w-6 h-6 text-white" />
                         </div>
                         <div className="flex-1">
                           <p className="text-white font-medium">
-                            {player ? player.username : `Waiting...`}
+                            {hasPlayer ? slot.playerName : `Waiting...`}
                           </p>
                           <p className="text-gray-400 text-sm">
                             Seat {index + 1}
