@@ -421,7 +421,7 @@ export default function MultiplayerGame() {
       deck: transformedGameState.deck.length,
       discardPile: transformedGameState.discardPile.length,
       localPlayerId: user?.id,
-      localPlayerCards: rotatedSlots[0]?.cards
+      localPlayerCards: (rotatedSlots[0] as any)?.cards
     });
     
     return (
