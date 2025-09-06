@@ -560,7 +560,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             for (let j = 0; j < 9; j++) {
               gameState.tableSlots[i].cards.push({
                 ...deck.pop(),
-                isRevealed: false,
+                faceUp: false,
                 position: j
               });
             }
@@ -769,11 +769,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
             const playerSlot = gameState.tableSlots.find((s: any) => s.playerId === userId);
             if (playerSlot && playerSlot.cards && playerSlot.cards[actionData.index]) {
               // Mark card as revealed for this player
-              playerSlot.cards[actionData.index].isRevealed = true;
+              playerSlot.cards[actionData.index].faceUp = true;
               updated = true;
               
               // Check if player has peeked at 2 cards
-              const revealedCount = playerSlot.cards.filter((c: any) => c.isRevealed).length;
+              const revealedCount = playerSlot.cards.filter((c: any) => c.faceUp).length;
               console.log(`[GAME_ACTION] ${action} at index ${actionData.index} by ${userId} - revealed ${revealedCount} cards`);
               
               // Auto-advance if all players have peeked
@@ -781,7 +781,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 // Check if all players have peeked
                 const allPeeked = gameState.tableSlots
                   .filter((s: any) => !s.isEmpty)
-                  .every((s: any) => s.cards.filter((c: any) => c.isRevealed).length >= 2);
+                  .every((s: any) => s.cards.filter((c: any) => c.faceUp).length >= 2);
                 
                 if (allPeeked) {
                   gameState.gamePhase = 'playing';

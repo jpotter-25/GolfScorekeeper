@@ -50,10 +50,15 @@ export default function GameTable({
     // Show all other players/seats (including empty ones)
     aiPlayers = gameState.players.filter((_, index) => index !== 0);
     
-    // Check if it's the human player's turn (only considering active players)
-    const activePlayers = gameState.players.filter((p: any) => !p.isEmpty);
-    const currentActivePlayer = activePlayers[gameState.currentPlayerIndex];
-    isPlayerTurn = currentActivePlayer && currentActivePlayer.id === humanPlayer.id;
+    // During peek phase, all players can act simultaneously
+    if (gameState.gamePhase === 'peek') {
+      isPlayerTurn = true; // Allow all players to peek at their own cards
+    } else {
+      // Check if it's the human player's turn (only considering active players)
+      const activePlayers = gameState.players.filter((p: any) => !p.isEmpty);
+      const currentActivePlayer = activePlayers[gameState.currentPlayerIndex];
+      isPlayerTurn = currentActivePlayer && currentActivePlayer.id === humanPlayer.id;
+    }
   } else {
     // Solo mode: Player 0 is human, others are AI
     humanPlayer = gameState.players[0];
@@ -250,8 +255,12 @@ export default function GameTable({
 
           {gameState.gamePhase === 'peek' && (
             <div className="text-center text-white">
+              <div className="text-lg font-semibold mb-2">🔍 Peek Phase</div>
               <div className="text-sm opacity-80">
-                Click on 2 cards to reveal them before the game begins
+                Click on 2 of your cards to peek at them before the game begins
+              </div>
+              <div className="text-xs opacity-60 mt-2">
+                Cards peeked: {humanPlayer.grid.filter((c: any) => c.isRevealed).length} / 2
               </div>
             </div>
           )}

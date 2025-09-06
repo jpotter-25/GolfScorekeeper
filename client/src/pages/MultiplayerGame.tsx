@@ -222,7 +222,10 @@ export default function MultiplayerGame() {
   const handleSelectGridPosition = (position: number) => sendGameAction('select_grid_position', { position });
   const handleKeepDrawnCard = () => sendGameAction('keep_drawn_card');
   const handleKeepRevealedCard = () => sendGameAction('keep_revealed_card');
-  const handlePeekCard = (index: number) => sendGameAction('peek_card', { index });
+  const handlePeekCard = (index: number) => {
+    console.log('[MultiplayerGame] Peeking at card index:', index);
+    sendGameAction('peek_card', { index });
+  };
   const handleFlipCard = (index: number) => sendGameAction('flip_card', { index });
   const handleEndTurn = () => sendGameAction('end_turn');
   
@@ -396,7 +399,7 @@ export default function MultiplayerGame() {
           }
         }),
       currentPlayerIndex: rotatedPlayerIndex >= 0 ? rotatedPlayerIndex : 0,
-      gamePhase: serverState.gamePhase || 'playing',
+      gamePhase: serverState.gamePhase || serverState.state === 'active' ? 'playing' : 'peek',
       drawnCard: serverState.drawnCard || null,
       discardPile: serverState.discardPile || [],
       deck: serverState.deck || [],
@@ -416,7 +419,9 @@ export default function MultiplayerGame() {
       activePlayers: transformedGameState.players.filter((p: any) => !p.isEmpty).length,
       maxPlayers: transformedGameState.maxPlayers,
       deck: transformedGameState.deck.length,
-      discardPile: transformedGameState.discardPile.length
+      discardPile: transformedGameState.discardPile.length,
+      localPlayerId: user?.id,
+      localPlayerCards: rotatedSlots[0]?.cards
     });
     
     return (
