@@ -599,7 +599,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         version: updatedRoom.version ? updatedRoom.version.toString() : '1'
       };
       
-      console.log(`[JOIN_ATTEMPT] roomId=${code}, before seats=${room.players.length}, result=ok, after seats=${players.length}`);
+      console.log(`[JOIN_ATTEMPT] roomId=${code}, before seats=${(room.players as any[]).length}, result=ok, after seats=${players.length}`);
       
       // Broadcast to Active Rooms subscribers
       const broadcastFn = (global as any).broadcastRoomUpdate;
@@ -1097,7 +1097,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         await broadcastSnapshotFn(code, updatedRoom);
       }
       
-      res.json({ message: "Left room successfully", room: serializeRoom(updatedRoom) });
+      res.json({ message: "Left room successfully", room: updatedRoom ? serializeRoom(updatedRoom) : null });
     } catch (error) {
       console.error("Error leaving room:", error);
       res.status(500).json({ message: "Failed to leave room" });

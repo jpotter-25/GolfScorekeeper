@@ -278,7 +278,7 @@ export default function MultiplayerGame() {
               <div className="grid grid-cols-2 gap-4 mb-8 max-w-md mx-auto">
                 {Array.from({ length: roomSnapshot.maxPlayers }).map((_, index) => {
                   // Get player info from tableSlots in gameState
-                  const slot = roomSnapshot.gameState?.tableSlots?.[index];
+                  const slot = (roomSnapshot.gameState as any)?.tableSlots?.[index];
                   const hasPlayer = slot && !slot.isEmpty && slot.playerName;
                   
                   return (
