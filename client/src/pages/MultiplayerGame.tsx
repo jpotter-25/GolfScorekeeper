@@ -364,7 +364,11 @@ export default function MultiplayerGame() {
               name: 'Empty Seat',
               isAI: false,
               isEmpty: true,
-              grid: Array(9).fill({ suit: '', rank: '', isRevealed: false }),
+              grid: Array(9).fill(null).map(() => ({
+                card: null,
+                isRevealed: false,
+                isDisabled: false
+              })),
               roundScore: 0,
               totalScore: 0,
               roundScores: []
@@ -376,7 +380,15 @@ export default function MultiplayerGame() {
               name: slot.playerName || `Player ${index + 1}`,
               isAI: false,
               isEmpty: false,
-              grid: slot.cards || [],
+              grid: (slot.cards || []).map((card: any) => ({
+                card: card ? {
+                  suit: card.suit,
+                  value: card.value,
+                  id: card.id
+                } : null,
+                isRevealed: card?.faceUp || false,
+                isDisabled: false
+              })),
               roundScore: slot.score || 0,
               totalScore: slot.totalScore || 0,
               roundScores: slot.roundScores || []
