@@ -378,23 +378,36 @@ export default function MultiplayerGame() {
             };
           } else {
             // Active player
+            const isLocalPlayer = slot.playerId === user?.id;
+            const peekedCards = slot.peekedCards || [];
+            
             return {
               id: slot.playerId,
               name: slot.playerName || `Player ${index + 1}`,
               isAI: false,
               isEmpty: false,
-              grid: (slot.cards || []).map((card: any) => ({
-                card: card ? {
-                  suit: card.suit,
-                  value: card.value,
-                  id: card.id
-                } : null,
-                isRevealed: card?.faceUp || false,
-                isDisabled: false
-              })),
+              grid: (slot.cards || []).map((card: any, cardIndex: number) => {
+                // During peek phase, only show cards as revealed if:
+                // 1. It's the local player's cards AND
+                // 2. The local player has peeked at this specific card
+                const shouldReveal = serverState.gamePhase === 'peek' 
+                  ? (isLocalPlayer && peekedCards.includes(cardIndex))
+                  : (card?.faceUp || false);
+                  
+                return {
+                  card: card ? {
+                    suit: card.suit,
+                    value: card.value,
+                    id: card.id
+                  } : null,
+                  isRevealed: shouldReveal,
+                  isDisabled: false
+                };
+              }),
               roundScore: slot.score || 0,
               totalScore: slot.totalScore || 0,
-              roundScores: slot.roundScores || []
+              roundScores: slot.roundScores || [],
+              peekedCards: peekedCards
             };
           }
         }),

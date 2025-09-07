@@ -332,6 +332,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           playerId: index === 0 ? userId : null,
           playerName: index === 0 ? userName : null,
           cards: [],
+          peekedCards: [], // Track which cards this player has peeked
           score: 0,
           roundScores: [],
           isReady: false,
@@ -500,6 +501,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               playerId: userId,
               playerName: userName,
               cards: [],
+              peekedCards: [], // Initialize peeked cards tracking
               score: 0,
               roundScores: [],
               isReady: false,
@@ -557,6 +559,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         for (let i = 0; i < gameState.tableSlots.length; i++) {
           if (!gameState.tableSlots[i].isEmpty) {
             gameState.tableSlots[i].cards = [];
+            gameState.tableSlots[i].peekedCards = []; // Track which cards this player has peeked
             for (let j = 0; j < 9; j++) {
               gameState.tableSlots[i].cards.push({
                 ...deck.pop(),
@@ -767,27 +770,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
           // During peek phase, players can only peek at their own cards
           if (gameState.gamePhase === 'peek') {
             const playerSlot = gameState.tableSlots.find((s: any) => s.playerId === userId);
-            if (playerSlot && playerSlot.cards && playerSlot.cards[actionData.index]) {
-              // Mark card as revealed for this player
-              playerSlot.cards[actionData.index].faceUp = true;
-              updated = true;
+            if (!playerSlot || !playerSlot.cards || !playerSlot.cards[actionData.index]) {
+              return res.status(400).json({ success: false, message: "Invalid card position" });
+            }
+            
+            // Initialize peekedCards array if not exists
+            if (!playerSlot.peekedCards) {
+              playerSlot.peekedCards = [];
+            }
+            
+            // Check if already peeked this card
+            if (playerSlot.peekedCards.includes(actionData.index)) {
+              return res.status(400).json({ success: false, message: "Already peeked at this card" });
+            }
+            
+            // Check if already peeked 2 cards
+            if (playerSlot.peekedCards.length >= 2) {
+              return res.status(400).json({ success: false, message: "Already peeked at 2 cards" });
+            }
+            
+            // Add to peeked cards list for this player
+            playerSlot.peekedCards.push(actionData.index);
+            updated = true;
+            
+            const revealedCount = playerSlot.peekedCards.length;
+            console.log(`[GAME_ACTION] ${action} at index ${actionData.index} by ${userId} - peeked ${revealedCount} cards`);
+            
+            // Auto-advance if all players have peeked 2 cards
+            if (revealedCount >= 2) {
+              const allPeeked = gameState.tableSlots
+                .filter((s: any) => !s.isEmpty)
+                .every((s: any) => s.peekedCards && s.peekedCards.length >= 2);
               
-              // Check if player has peeked at 2 cards
-              const revealedCount = playerSlot.cards.filter((c: any) => c.faceUp).length;
-              console.log(`[GAME_ACTION] ${action} at index ${actionData.index} by ${userId} - revealed ${revealedCount} cards`);
-              
-              // Auto-advance if all players have peeked
-              if (revealedCount >= 2) {
-                // Check if all players have peeked
-                const allPeeked = gameState.tableSlots
-                  .filter((s: any) => !s.isEmpty)
-                  .every((s: any) => s.cards.filter((c: any) => c.faceUp).length >= 2);
-                
-                if (allPeeked) {
-                  gameState.gamePhase = 'playing';
-                  gameState.currentPlayerIndex = 0;
-                  console.log(`[GAME_ACTION] All players peeked - starting playing phase`);
-                }
+              if (allPeeked) {
+                gameState.gamePhase = 'playing';
+                gameState.currentPlayerIndex = 0;
+                console.log(`[GAME_ACTION] All players peeked - starting playing phase`);
               }
             }
           }
@@ -915,6 +933,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             for (const slot of gameState.tableSlots) {
               if (!slot.isEmpty) {
                 slot.cards = [];
+                slot.peekedCards = []; // Reset peeked cards for new round
                 for (let j = 0; j < 9; j++) {
                   slot.cards.push({
                     ...deck.pop(),

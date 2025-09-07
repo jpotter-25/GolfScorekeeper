@@ -260,7 +260,7 @@ export default function GameTable({
                 Click on 2 of your cards to peek at them before the game begins
               </div>
               <div className="text-xs opacity-60 mt-2">
-                Cards peeked: {humanPlayer.grid.filter((c: any) => c.isRevealed).length} / 2
+                Cards peeked: {(humanPlayer as any).peekedCards ? (humanPlayer as any).peekedCards.length : humanPlayer.grid.filter((c: any) => c.isRevealed).length} / 2
               </div>
             </div>
           )}
